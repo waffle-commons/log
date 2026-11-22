@@ -93,6 +93,7 @@ final class StreamLogger extends AbstractLogger
     /**
      * {@inheritDoc}
      */
+    #[\Override]
     public function log($level, string|Stringable $message, array $context = []): void
     {
         $timestamp = new DateTimeImmutable();
