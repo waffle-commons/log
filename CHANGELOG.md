@@ -12,6 +12,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-07 (LOW, queue).
 - S-B1-08 (LOW, queue).
 - S-A09-02 (MEDIUM, log).
+- S-A03-04 (LOW, log).
 
 ### Changed
 - `StreamLogger::log()` carries `#[\Override]` (M-console-ops-03).
