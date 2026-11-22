@@ -24,7 +24,7 @@ final class StreamLogger extends AbstractLogger
     /**
      * Standard Monolog/RFC 5424 log levels.
      */
-    private const LEVELS = [
+    private const array LEVELS = [
         LogLevel::DEBUG => 100,
         LogLevel::INFO => 200,
         LogLevel::NOTICE => 250,
