@@ -12,6 +12,7 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\InvalidArgumentException;
 use Psr\Log\LogLevel;
 use Stringable;
+use Throwable;
 use Waffle\Commons\Log\Channel\LogChannel;
 
 /**
@@ -33,6 +34,16 @@ final class StreamLogger extends AbstractLogger
         LogLevel::ALERT => 550,
         LogLevel::EMERGENCY => 600,
     ];
+
+    /**
+     * Stack frames kept per Throwable in a record; the rest is summarised in one line.
+     */
+    public const int MAX_TRACE_FRAMES = 20;
+
+    /**
+     * Causes kept along a Throwable's previous chain.
+     */
+    public const int MAX_PREVIOUS_DEPTH = 5;
 
     /** @var resource */
     private $stream;
@@ -95,7 +106,7 @@ final class StreamLogger extends AbstractLogger
         $payload = [
             'channel' => $this->channel,
             'message' => $interpolatedMessage,
-            'context' => $context,
+            'context' => $this->normalizeContext($context),
             'level' => self::LEVELS[$levelStr] ?? 0,
             'level_name' => strtoupper($levelStr),
             'datetime' => $timestamp->format(DateTimeInterface::RFC3339_EXTENDED),
@@ -121,6 +132,91 @@ final class StreamLogger extends AbstractLogger
         if (is_resource($this->stream)) {
             fwrite($this->stream, $line . PHP_EOL);
         }
+    }
+
+    /**
+     * Replaces every Throwable value of the context with an encodable description, since json_encode()
+     * renders a Throwable as an empty object.
+     */
+    private function normalizeContext(array $context): array
+    {
+        $normalized = [];
+        foreach ($context as $key => $value) {
+            $normalized[$key] = $value instanceof Throwable ? $this->normalizeThrowable($value, 0) : $value;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Describes a Throwable: class, message, code, file, line, a bounded trace without call arguments
+     * (they may hold credentials) and a bounded previous chain.
+     *
+     * @return array<string, int|string|list<string>|array<string, int|string|list<string>|array>>
+     */
+    private function normalizeThrowable(Throwable $throwable, int $depth): array
+    {
+        $normalized = [
+            'class' => $throwable::class,
+            'message' => $throwable->getMessage(),
+            'code' => $throwable->getCode(),
+            'file' => $throwable->getFile(),
+            'line' => $throwable->getLine(),
+            'trace' => $this->normalizeTrace($throwable),
+        ];
+
+        $previous = $throwable->getPrevious();
+        if ($previous !== null && $depth < self::MAX_PREVIOUS_DEPTH) {
+            $normalized['previous'] = $this->normalizeThrowable($previous, $depth + 1);
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normalizeTrace(Throwable $throwable): array
+    {
+        $frames = $throwable->getTrace();
+        $lines = [];
+        foreach (array_slice($frames, 0, self::MAX_TRACE_FRAMES) as $index => $frame) {
+            $entry = is_array($frame) ? $frame : [];
+            $lines[] = sprintf(
+                '#%d %s: %s%s%s()',
+                $index,
+                $this->frameLocation($entry),
+                $this->frameString($entry, 'class'),
+                $this->frameString($entry, 'type'),
+                $this->frameString($entry, 'function'),
+            );
+        }
+
+        $omitted = count($frames) - self::MAX_TRACE_FRAMES;
+        if ($omitted > 0) {
+            $lines[] = sprintf('... %d more frames', $omitted);
+        }
+
+        return $lines;
+    }
+
+    private function frameLocation(array $frame): string
+    {
+        $file = $this->frameString($frame, 'file');
+        if ($file === '') {
+            return '[internal function]';
+        }
+
+        $line = $frame['line'] ?? 0;
+
+        return $file . '(' . (is_int($line) ? $line : 0) . ')';
+    }
+
+    private function frameString(array $frame, string $key): string
+    {
+        $value = $frame[$key] ?? '';
+
+        return is_string($value) ? $value : '';
     }
 
     /**
