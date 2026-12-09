@@ -14,6 +14,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A09-02 (MEDIUM, log).
 - S-A03-04 (LOW, log).
 
+### Fixed
+- `StreamLogger::$stream` carries `#[WorkerSafe]`. A container now locks on every boot (D-076), and its
+  dev-mode compliance scan (DIAG-02) refused the stream: a resource has no property type, so it cannot be
+  `readonly`. An application that registered a `StreamLogger` instance failed to boot in development.
+
 ### Changed
 - `StreamLogger::log()` carries `#[\Override]` (M-console-ops-03).
 - `StreamLogger::LEVELS` is a typed constant (`private const array`) (M-console-ops-04).

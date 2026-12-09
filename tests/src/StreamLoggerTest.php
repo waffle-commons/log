@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace WaffleTests\Commons\Log;
 
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\WithoutErrorHandler;
 use Psr\Log\InvalidArgumentException;
+use ReflectionProperty;
 use Waffle\Commons\Log\StreamLogger;
 
 #[CoversClass(StreamLogger::class)]
@@ -105,5 +107,16 @@ final class StreamLoggerTest extends AbstractTestCase
         static::assertStringContainsString('Log Serialization Failed', $json['message']);
 
         unlink($tempFile);
+    }
+
+    public function testTheStreamIsWorkerSafeSoAContainerMayShareTheLogger(): void
+    {
+        // A resource has no property type, so the stream cannot be readonly. A container locks on
+        // every boot (D-076), and its dev-mode compliance scan (DIAG-02) refuses a shared service's
+        // mutable property unless it carries #[WorkerSafe]: without the attribute, an application
+        // that registers a StreamLogger instance fails to boot in development.
+        $property = new ReflectionProperty(StreamLogger::class, 'stream');
+
+        static::assertCount(1, $property->getAttributes(WorkerSafe::class));
     }
 }

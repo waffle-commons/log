@@ -46,6 +46,9 @@ final class StreamLogger extends AbstractLogger
     public const int MAX_PREVIOUS_DEPTH = 5;
 
     /** @var resource */
+    #[WorkerSafe(
+        reason: 'the process-lifetime stream: opened once in the constructor, never reassigned; a resource has no property type, so it cannot be readonly',
+    )]
     private $stream;
 
     /**
