@@ -60,6 +60,22 @@ final class StreamLoggerThrowableTest extends AbstractTestCase
         static::assertStringNotContainsString('secret-argument-value', (string) json_encode($trace));
     }
 
+    public function testAFrameWithoutAFileIsNamedAsAnInternalFunction(): void
+    {
+        $exception = null;
+
+        try {
+            array_map(static fn(int $id): int => throw new RuntimeException('no row ' . $id), [7]);
+        } catch (RuntimeException $caught) {
+            $exception = $caught;
+        }
+        static::assertInstanceOf(RuntimeException::class, $exception);
+
+        $json = $this->logAndDecode(['exception' => $exception]);
+
+        static::assertStringStartsWith('#0 [internal function]: ', (string) $json['context']['exception']['trace'][0]);
+    }
+
     public function testThePreviousChainIsBounded(): void
     {
         $exception = new RuntimeException('level 0');

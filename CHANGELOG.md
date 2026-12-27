@@ -13,6 +13,9 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-08 (LOW, queue).
 - S-A09-02 (MEDIUM, log).
 - S-A03-04 (LOW, log).
+- Second audit, S-A05-01 (LOW, log): an invalid UTF-8 byte becomes `U+FFFD` in the record. A context that cannot be
+  encoded is replaced by its `log_error` entry, and the record keeps its channel, level and message; it used to become a
+  `critical` record without them.
 
 ### Fixed
 - `StreamLogger::$stream` carries `#[WorkerSafe]`. A container now locks on every boot (D-076), and its

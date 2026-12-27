@@ -7,7 +7,6 @@ namespace Waffle\Commons\Log;
 use DateTimeImmutable;
 use DateTimeInterface;
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
-use JsonException;
 use Psr\Log\AbstractLogger;
 use Psr\Log\InvalidArgumentException;
 use Psr\Log\LogLevel;
@@ -34,6 +33,12 @@ final class StreamLogger extends AbstractLogger
         LogLevel::ALERT => 550,
         LogLevel::EMERGENCY => 600,
     ];
+
+    /**
+     * Slashes and Unicode stay readable in a console. An invalid UTF-8 byte becomes U+FFFD, so one bad byte in a value
+     * a client sent does not erase the record.
+     */
+    private const int JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 
     /**
      * Stack frames kept per Throwable in a record; the rest is summarised in one line.
@@ -119,17 +124,13 @@ final class StreamLogger extends AbstractLogger
 
         // 3. Encode to JSON
         try {
-            // JSON_UNESCAPED_SLASHES and UNICODE make logs readable for humans in the console
-            // JSON_THROW_ON_ERROR allows us to catch serialization issues
-            $line = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } catch (JsonException $e) {
-            // Fallback for non-encodable data (e.g. recursion or binary data in context)
-            // We must NEVER crash the app just because logging failed.
-            $line = json_encode([
-                'timestamp' => $payload['datetime'],
-                'level' => 'critical',
-                'message' => 'Log Serialization Failed: ' . $e->getMessage(),
-            ], JSON_THROW_ON_ERROR);
+            $line = json_encode($payload, JSON_THROW_ON_ERROR | self::JSON_FLAGS);
+        } catch (Throwable $e) {
+            // What substitution cannot fix: a recursion, a resource, NAN, an object whose jsonSerialize() throws. A
+            // context value never makes a logger throw (PSR-3, 1.3), and costs only the context: the record keeps its
+            // channel, level and message.
+            $payload['context'] = ['log_error' => 'Log Serialization Failed: ' . $e->getMessage()];
+            $line = json_encode($payload, JSON_THROW_ON_ERROR | self::JSON_FLAGS);
         }
 
         // 4. Write to stream (Atomic write attempt)

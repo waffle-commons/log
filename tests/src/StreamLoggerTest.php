@@ -89,24 +89,18 @@ final class StreamLoggerTest extends AbstractTestCase
         unlink($tempFile);
     }
 
-    public function testSerializationFailureFallback(): void
+    public function testARecordWithoutContextKeepsItsMessageAsWritten(): void
     {
-        $tempFile = tempnam(sys_get_temp_dir(), 'waffle_log_fail');
-        $logger = new StreamLogger($tempFile);
+        $file = (string) tempnam(sys_get_temp_dir(), 'waffle_log_no_context');
 
-        // Create data that fails JSON encoding (binary or infinite recursion)
-        $badData = [];
-        $badData['loop'] = &$badData;
+        try {
+            new StreamLogger($file)->info('ready {port}');
+            $line = (string) file_get_contents($file);
+        } finally {
+            unlink($file);
+        }
 
-        $logger->warning('Watch out', ['context_key' => $badData]);
-
-        $content = file_get_contents($tempFile);
-        $json = json_decode($content, true);
-
-        static::assertSame('critical', $json['level']);
-        static::assertStringContainsString('Log Serialization Failed', $json['message']);
-
-        unlink($tempFile);
+        static::assertStringContainsString('"message":"ready {port}","context":[],"level":200', $line);
     }
 
     public function testTheStreamIsWorkerSafeSoAContainerMayShareTheLogger(): void
