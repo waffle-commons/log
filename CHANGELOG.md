@@ -13,9 +13,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-08 (LOW, queue).
 - S-A09-02 (MEDIUM, log).
 - S-A03-04 (LOW, log).
-- Second audit, S-A05-01 (LOW, log): an invalid UTF-8 byte becomes `U+FFFD` in the record. A context that cannot be
-  encoded is replaced by its `log_error` entry, and the record keeps its channel, level and message; it used to become a
-  `critical` record without them.
+- Second audit, S-A05-01 (LOW, log).
 
 ### Fixed
 - `StreamLogger::$stream` carries `#[WorkerSafe]`. A container now locks on every boot (D-076), and its
@@ -23,6 +21,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
   `readonly`. An application that registered a `StreamLogger` instance failed to boot in development.
 
 ### Changed
+- `StreamLogger` writes an invalid UTF-8 byte as `U+FFFD`. A record whose context cannot be encoded keeps its channel, level and message, with a `log_error` entry as its context: an alert set on the `critical` level no longer sees those records.
 - `StreamLogger::log()` carries `#[\Override]` (M-console-ops-03).
 - `StreamLogger::LEVELS` is a typed constant (`private const array`) (M-console-ops-04).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
