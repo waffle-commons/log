@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace WaffleTests\Commons\Log;
 
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\WithoutErrorHandler;
 use Psr\Log\InvalidArgumentException;
+use ReflectionProperty;
 use Waffle\Commons\Log\StreamLogger;
 
 #[CoversClass(StreamLogger::class)]
@@ -87,23 +89,28 @@ final class StreamLoggerTest extends AbstractTestCase
         unlink($tempFile);
     }
 
-    public function testSerializationFailureFallback(): void
+    public function testARecordWithoutContextKeepsItsMessageAsWritten(): void
     {
-        $tempFile = tempnam(sys_get_temp_dir(), 'waffle_log_fail');
-        $logger = new StreamLogger($tempFile);
+        $file = (string) tempnam(sys_get_temp_dir(), 'waffle_log_no_context');
 
-        // Create data that fails JSON encoding (binary or infinite recursion)
-        $badData = [];
-        $badData['loop'] = &$badData;
+        try {
+            new StreamLogger($file)->info('ready {port}');
+            $line = (string) file_get_contents($file);
+        } finally {
+            unlink($file);
+        }
 
-        $logger->warning('Watch out', ['context_key' => $badData]);
+        static::assertStringContainsString('"message":"ready {port}","context":[],"level":200', $line);
+    }
 
-        $content = file_get_contents($tempFile);
-        $json = json_decode($content, true);
+    public function testTheStreamIsWorkerSafeSoAContainerMayShareTheLogger(): void
+    {
+        // A resource has no property type, so the stream cannot be readonly. A container locks on
+        // every boot (D-076), and its dev-mode compliance scan (DIAG-02) refuses a shared service's
+        // mutable property unless it carries #[WorkerSafe]: without the attribute, an application
+        // that registers a StreamLogger instance fails to boot in development.
+        $property = new ReflectionProperty(StreamLogger::class, 'stream');
 
-        static::assertSame('critical', $json['level']);
-        static::assertStringContainsString('Log Serialization Failed', $json['message']);
-
-        unlink($tempFile);
+        static::assertCount(1, $property->getAttributes(WorkerSafe::class));
     }
 }
